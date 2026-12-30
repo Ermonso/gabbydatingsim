@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gabby: 45 Minutes to NTCET</title>
+<style>
+  :root {
+    --bg: #11131a;
+    --panel: rgba(15, 18, 28, 0.88);
+    --border: rgba(255, 110, 165, 0.55);
+    --accent: #ff5c97;
+    --accent2: #5ce1e6;
+    --text: #f7f8fc;
+    --muted: #b8bed4;
+    --danger: #ff4f5e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  #game {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    max-width: 1280px;
+    max-height: 720px;
+    background: #000;
+    overflow: hidden;
+    border: 2px solid #2b2f42;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.65);
+  }
+  #bg-layer {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    transition: background-image 0.45s ease, filter 0.35s ease;
+  }
+  #bg-tint {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(10,12,20,0.88) 0%, rgba(10,12,20,0.12) 45%, rgba(10,12,20,0.45) 100%);
+    pointer-events: none;
+  }
+  /* HUD */
+  #hud {
+    position: absolute;
+    top: 14px; left: 16px; right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .hud-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; pointer-events: auto; }
+  .pill {
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pill.clock { border-color: var(--accent2); color: var(--accent2); font-variant-numeric: tabular-nums; }
+  .pill.clock.low { border-color: var(--danger); color: var(--danger); animation: pulse 1s infinite; }
+  .pill.rel { border-color: var(--accent); color: #ffd1e3; }
+  .pill.ai-toggle { cursor: pointer; font-size: 12px; color: var(--muted); transition: 0.2s; }
+  .pill.ai-toggle:hover { border-color: var(--accent2); color: #fff; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+  /* Sprite viewport: slices one of 5 poses from 5-column horizontal sheet */
+  #sprite-wrap {
+    position: absolute;
+    bottom: 185px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 340px;
+    height: 460px;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 4;
+    filter: drop-shadow(0 12px 24px rgba(0,0,0,0.45));
+    transition: transform 0.25s ease;
+  }
+  #sprite-sheet {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    width: 500%; /* 5 poses per sheet */
+    max-width: none;
+    transition: transform 0.12s steps(1);
+    user-select: none;
+  }
+  .bounce { animation: spriteBounce 0.32s ease; }
+  @keyframes spriteBounce {
+    0% { transform: translateX(-50%) translateY(0); }
+    45% { transform: translateX(-50%) translateY(-10px); }
+    100% { transform: translateX(-50%) translateY(0); }
+  }
+
+  /* Dialogue & Choices */
+  #ui-dock {
+    position: absolute;
+    bottom: 14px; left: 18px; right: 18px;
+    z-index: 12;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  #choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 8px;
+  }
+  .choice-btn {
+    background: rgba(20, 24, 38, 0.92);
+    color: var(--text);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: 0.16s ease;
+    backdrop-filter: blur(8px);
+  }
+  .choice-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: rgba(255, 92, 151, 0.2);
+    transform: translateY(-2px);
+  }
+  .choice-btn:disabled { opacity: 0.5; cursor: wait; }
+
+  #dialogue-box {
+    background: var(--panel);
+    border: 2px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 18px 12px;
+    backdrop-filter: blur(12px);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  #speaker-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #speaker {
+    color: var(--accent);
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+  }
+  #points-badge {
+    font-size: 12px;
+    color: var(--accent2);
+    font-weight: 700;
+  }
+  #dialogue-text {
+    font-size: 15.5px;
+    line-height: 1.45;
+    min-height: 44px;
+  }
+  #thought-text {
+    font-size: 12.5px;
+    font-style: italic;
+    color: #9be8ec;
+    min-height: 18px;
+  }
+  #free-input-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  #player-input {
+    flex: 1;
+    background: rgba(0,0,0,0.42);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 8px;
+    padding: 7px 11px;
+    color: #fff;
+    font-size: 13px;
+    outline: none;
+  }
+  #player-input:focus { border-color: var(--accent2); }
+  #send-btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 0 14px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  #send-btn:disabled { opacity: 0.5; cursor: wait; }
+
+  /* Ending Overlay */
+  #ending-screen {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    z-index: 50;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 36px;
+    opacity: 0;
+    transition: opacity 1.1s ease;
+  }
+  #ending-screen.visible { display: flex; opacity: 1; }
+  #ending-title { font-size: 32px; color: var(--accent); margin-bottom: 10px; font-weight: 800; }
+  #ending-label {
+    font-size: 14px;
+    color: var(--accent2);
+    border: 1px solid var(--accent2);
+    border-radius: 999px;
+    padding: 4px 14px;
+    margin-bottom: 20px;
+    font-weight: 700;
+  }
+  #ending-body { max-width: 600px; font-size: 17px; line-height: 1.6; color: #e9ecf5; margin-bottom: 28px; }
+  #restart-btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 12px 26px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  #restart-btn:hover { filter: brightness(1.1); }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="bg-layer"></div>
+  <div id="bg-tint"></div>
+
+  <div id="hud">
+    <div class="hud-group">
+      <div class="pill" id="loc-pill">School</div>
+      <div class="pill rel" id="rel-pill">Fellow Students</div>
+      <div class="pill" id="stats-pill">Affinity: 0 | Trust: 20 | Patience: 75</div>
+    </div>
+    <div class="hud-group">
+      <div class="pill clock" id="clock-pill">45:00</div>
+      <button class="pill ai-toggle" id="ai-mode-btn" title="Switch between built-in Local AI and /api/chat LLM proxy">AI: Local</button>
+    </div>
+  </div>
+
+  <div id="sprite-wrap">
+    <img id="sprite-sheet" src="gabby_sprites/gabby1.png" alt="Gabby" />
+  </div>
+
+  <div id="ui-dock">
+    <div id="choices"></div>
+    <div id="dialogue-box">
+      <div id="speaker-row">
+        <span id="speaker">Gabby</span>
+        <span id="points-badge">Stop Goal: 0 / 20 pts</span>
+      </div>
+      <div id="dialogue-text"></div>
+      <div id="thought-text"></div>
+      <div id="free-input-row">
+        <input id="player-input" type="text" placeholder="Type anything to say to Gabby (optional)..." />
+        <button id="send-btn">Say</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ending-screen">
+    <div id="ending-title"></div>
+    <div id="ending-label"></div>
+    <div id="ending-body"></div>
+    <button id="restart-btn">Play Again</button>
+  </div>
+</div>
+
+<script>
+// Optional serverless proxy endpoint (Cloudflare Pages / Vercel). Leave as '/api/chat' to auto-use when hosted.
+const LLM_ENDPOINT = '/api/chat';
+
+const LOCATIONS = {
+  school:     { name: 'School',     bg: 'settings/school.png',     goal: 0,  next: 'waterfront' },
+  waterfront: { name: 'Waterfront (Trampoline)', bg: 'settings/waterfront.png', goal: 25, next: 'mall' },
+  mall:       { name: 'Mall (The Coffee Club)',  bg: 'settings/mall.png',       goal: 30, next: 'beach' },
+  beach:      { name: 'Casuarina Beach',         bg: 'settings/beach.png',      goal: 35, next: 'home' },
+  home:       { name: "Gabby's House",           bg: 'settings/home.png',       goal: 40, next: null }
+};
+
+// Sprite map: sheet (gabby1..gabby4) + column index (0..4)
+const SPRITES = {
+  neutral:   { sheet: 'gabby1.png', col: 0 },
+  happy:     { sheet: 'gabby1.png', col: 1 },
+  flustered: { sheet: 'gabby1.png', col: 2 },
+  pout:      { sheet: 'gabby1.png', col: 3 },
+  smug:      { sheet: 'gabby1.png', col: 4 },
+  shock:     { sheet: 'gabby2.png', col: 0 },
+  laugh:     { sheet: 'gabby2.png', col: 1 },
+  shy:       { sheet: 'gabby2.png', col: 2 },
+  wink:      { sheet: 'gabby2.png', col: 3 },
+  sad:       { sheet: 'gabby2.png', col: 4 },
+  tired:     { sheet: 'gabby3.png', col: 0 },
+  think:     { sheet: 'gabby3.png', col: 1 },
+  excited:   { sheet: 'gabby3.png', col: 2 },
+  unimpressed:{ sheet: 'gabby3.png', col: 3 },
+  angry:     { sheet: 'gabby3.png', col: 4 },
+  nervous:   { sheet: 'gabby4.png', col: 0 },
+  confident: { sheet: 'gabby4.png', col: 1 },
+  plotting:  { sheet: 'gabby4.png', col: 2 },
+  soft:      { sheet: 'gabby4.png', col: 3 },
+  panicked:  { sheet: 'gabby4.png', col: 4 }
+};
+
+let state;
+let useLLM = false;
+let busy = false;
+
+function initState() {
+  state = {
+    started: false,
+    ended: false,
+    location: 'school',
+    clockSeconds: 45 * 60,
+    affinity: 0,      // -100 to 100
+    trust: 20,        // 0 to 100
+    patience: 75,     // 0 to 100
+    ntcetPanic: 75,   // 0 to 100
+    sugarRush: 0,     // tracks milkshake excuses
+    stagePoints: 0,
+    askedOut: false,
+    dating: false,
+    snapOffered: false,
+    relationshipLabel: 'Fellow Students',
+    history: []
+  };
+}
+
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+function computeLabel(s) {
+  if (s.dating) return 'In a Relationship';
+  if (s.affinity >= 65 && s.trust >= 60) return "It's Complicated";
+  if (s.affinity >= 45 && s.trust >= 45) return 'Situationship';
+  if (s.affinity >= 30 && s.trust >= 50) return 'Study Partner';
+  if (s.affinity >= 20) return 'Friends';
+  if (s.trust >= 35 && s.affinity >= 5) return 'Business Associate';
+  return 'Fellow Students';
+}
+
+function formatClock(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function setSprite(key) {
+  const sp = SPRITES[key] || SPRITES.neutral;
+  const img = document.getElementById('sprite-sheet');
+  const target = `gabby_sprites/${sp.sheet}`;
+  if (!img.src.endsWith(target)) img.src = target;
+  img.style.transform = `translateX(${-sp.col * 20}%)`;
+  const wrap = document.getElementById('sprite-wrap');
+  wrap.classList.remove('bounce');
+  void wrap.offsetWidth;
+  wrap.classList.add('bounce');
+}
+
+function renderHUD() {
+  const loc = LOCATIONS[state.location];
+  document.getElementById('bg-layer').style.backgroundImage = `url('${loc.bg}')`;
+  document.getElementById('loc-pill').textContent = loc.name;
+  document.getElementById('rel-pill').textContent = state.relationshipLabel;
+  document.getElementById('stats-pill').textContent =
+    `Affinity: ${state.affinity} | Trust: ${state.trust} | Patience: ${state.patience}`;
+  const clockEl = document.getElementById('clock-pill');
+  clockEl.textContent = formatClock(state.clockSeconds);
+  clockEl.classList.toggle('low', state.clockSeconds <= 5 * 60);
+  document.getElementById('points-badge').textContent =
+    loc.goal > 0 ? `Stop Goal: ${state.stagePoints} / ${loc.goal} pts` : 'Opening Scene';
+}
+
+function showEnding(code) {
+  state.ended = true;
+  const screen = document.getElementById('ending-screen');
+  const title = document.getElementById('ending-title');
+  const label = document.getElementById('ending-label');
+  const body = document.getElementById('ending-body');
+
+  // Endings 1–4 lock out romantic relationship status as you never hear from her again.
+  let finalLabel = state.relationshipLabel;
+  if (code !== 5 && finalLabel === 'In a Relationship') finalLabel = "It's Complicated";
+
+  const endings = {
+    1: {
+      t: 'Ending 1 — Walked Away',
+      b: `She scoffs: "Hmph! So you're just a brat, huh?" You head off without looking back. She ends up failing her NTCET, and you never hear from her again.`
+    },
+    2: {
+      t: 'Ending 2 — Mid-Run Fallout',
+      b: `Your patience check collapses at ${LOCATIONS[state.location].name}. Gabby shuts down, calls it a day, fails her NTCET, and you never hear from her again.`
+    },
+    3: {
+      t: 'Ending 3 — Turned Away at the Gate',
+      b: `You made it all the way to Gabby's House, but you didn't pass her final trust check. She tells you to leave at the front gate, fails her NTCET, and you never hear from her again.`
+    },
+    4: {
+      t: 'Ending 4 — Out of Time',
+      b: `The 45-minute clock hits 00:00. Her parents call her home immediately. She fails her NTCET, and you never hear from her again.`
+    },
+    5: {
+      t: state.dating ? 'Ending 5 — Study Session (Together)' : 'Ending 5 — Study Session (Just Friends?)',
+      b: state.dating
+        ? `You beat the clock and passed every check. Inside her house, the NTCET notes definitely take a backseat—you're officially in a relationship and ready to "study."`
+        : `You beat the clock and passed every check, earning an invite inside to "study." You didn't lock in a relationship label yet, leaving things as ${finalLabel}—for now.`
+    }
+  };
+
+  title.textContent = endings[code].t;
+  label.textContent = `Final Status: ${code === 5 ? finalLabel : finalLabel + ' (No Contact)'}`;
+  body.textContent = endings[code].b;
+  screen.classList.add('visible');
+}
+
+function buildDynamicChoices() {
+  if (!state.started) {
+    return [
+      { label: "1. I'll help you pass your NTCET.", kind: 'accept' },
+      { label: '2. Nah, I gotta bounce. (Leave)', kind: 'leave' }
+    ];
+  }
+
+  const loc = LOCATIONS[state.location];
+  const list = [];
+
+  if (state.location === 'waterfront') {
+    list.push({ label: 'Buy her a Trampoline milkshake & hype her up', kind: 'flirt_errand' });
+    list.push({ label: 'Tell her to focus on NTCET notes instead of shakes', kind: 'study_push' });
+    list.push({ label: 'Tease her about her terrible time management', kind: 'tease' });
+  } else if (state.location === 'mall') {
+    list.push({ label: 'Call out her "shopping" excuse & buy another shake at The Coffee Club', kind: 'flirt_errand' });
+    list.push({ label: 'Sit quietly with coffee and actually quiz her', kind: 'study_push' });
+    list.push({ label: 'Complain about walking around Casuarina', kind: 'tease' });
+  } else if (state.location === 'beach') {
+    list.push({ label: 'Walk along Casuarina Beach and listen to her vent', kind: 'flirt_errand' });
+    list.push({ label: 'Drill NTCET questions by the sandstone cliffs', kind: 'study_push' });
+    list.push({ label: 'Check your watch and rush her', kind: 'tease' });
+  } else if (state.location === 'home') {
+    list.push({ label: 'Offer to stay inside and genuinely help her study', kind: 'final_check' });
+    list.push({ label: 'Confess you actually enjoyed the errands with her', kind: 'ask_out' });
+    list.push({ label: 'Act nonchalant and make her invite you in', kind: 'tease' });
+  }
+
+  if (!state.dating && state.affinity >= 22 && state.location !== 'home') {
+    list.push({ label: 'Ask her out directly', kind: 'ask_out' });
+  }
+
+  if (state.snapOffered) {
+    list.push({ label: 'Accept the snapstreak ("Bet, send me a snap")', kind: 'accept_snap' });
+  }
+
+  if (loc.next && state.stagePoints >= loc.goal) {
+    list.push({ label: `Head to ${LOCATIONS[loc.next].name} →`, kind: 'advance' });
+  }
+
+  return list;
+}
+
+function localAIEngine(action) {
+  const s = state;
+  let dialogue = '';
+  let thought = '';
+  let sprite = 'neutral';
+  let timeCost = 120 + Math.floor(Math.random() * 90); // 2–3.5 mins
+  let affinityDelta = 0, trustDelta = 0, patienceDelta = 0, pointDelta = 0;
+  let endingTrigger = null;
+  let nextLocation = null;
+
+  // Opening choice
+  if (!s.started) {
+    if (action.kind === 'leave') {
+      return {
+        dialogue: `"Hmph! So you're just a brat, huh?"`,
+        thought: `She glares as you walk away.`,
+        sprite: 'angry',
+        timeCost: 0,
+        affinityDelta: -20, trustDelta: -20, patienceDelta: -100, pointDelta: 0,
+        nextLocation: null, endingTrigger: 1
+      };
+    }
+    s.started = true;
+    return {
+      dialogue: `"Ugh, fine! Don't act like you're doing me a massive favour or anything! First... I could really go for a milkshake at Trampoline."`,
+      thought: `She's failing her NTCET and her first instinct is a milkshake. This is going to be a long 45 minutes.`,
+      sprite: 'pout',
+      timeCost: 90,
+      affinityDelta: 5, trustDelta: 8, patienceDelta: 0, pointDelta: 0,
+      nextLocation: 'waterfront', endingTrigger: null
+    };
+  }
+
+  // Advance to next location when goal met
+  if (action.kind === 'advance') {
+    const nxt = LOCATIONS[s.location].next;
+    const intros = {
+      mall: `"Okay, let's go to the mall—I wanna go shopping!" (She immediately steers toward The Coffee Club.)`,
+      beach: `"Fine, fine, let's get some fresh air at Casuarina Beach before I lose my mind over this NTCET."`,
+      home: `"Alright... my house is just down the road. Don't make it weird."`
+    };
+    return {
+      dialogue: intros[nxt] || `"Let's move."`,
+      thought: nxt === 'mall' ? `She definitely just wants a second milkshake.` : `Clock's ticking—keep her mood steady.`,
+      sprite: nxt === 'home' ? 'shy' : 'smug',
+      timeCost: 180,
+      affinityDelta: 4, trustDelta: 4, patienceDelta: 5, pointDelta: 0,
+      nextLocation: nxt, endingTrigger: null
+    };
+  }
+
+  if (action.kind === 'accept_snap') {
+    s.snapOffered = false;
+    s.dating = s.affinity >= 35;
+    return {
+      dialogue: `"Wait—seriously? Cool. Don't lose it or I'm actually blocking you, okay?!"`,
+      thought: s.dating ? `You caught the hint. You're basically together now.` : `She's smiling way too hard at her phone right now.`,
+      sprite: 'wink',
+      timeCost: 60,
+      affinityDelta: 16, trustDelta: 14, patienceDelta: 10, pointDelta: 15,
+      nextLocation: null, endingTrigger: null
+    };
+  }
+
+  if (action.kind === 'ask_out') {
+    if (s.affinity >= 32 && s.trust >= 35) {
+      s.dating = true;
+      return {
+        dialogue: `"W-what?! Right now while I'm literally failing NTCET?! ...Ugh, fine! Yeah, I'd like that. Idiot."`,
+        thought: `Massive success. She's blushing like crazy.`,
+        sprite: 'flustered',
+        timeCost: 90,
+        affinityDelta: 22, trustDelta: 15, patienceDelta: 12, pointDelta: 20,
+        nextLocation: null, endingTrigger: s.location === 'home' ? 5 : null
+      };
+    }
+    return {
+      dialogue: `"Uh, excuse me? Focus on helping me pass first before shooting your shot!"`,
+      thought: `Too early—build more affinity and trust first.`,
+      sprite: 'angry',
+      timeCost: 120,
+      affinityDelta: -10, trustDelta: -8, patienceDelta: -22, pointDelta: 2,
+      nextLocation: null, endingTrigger: null
+    };
+  }
+
+  if (action.kind === 'final_check') {
+    if (s.affinity >= 25 && s.trust >= 35 && s.patience > 15) {
+      return {
+        dialogue: `"Alright, come inside. We'll actually 'study' this time... don't look so smug!"`,
+        thought: `You cleared every check before curfew.`,
+        sprite: 'soft',
+        timeCost: 60,
+        affinityDelta: 12, trustDelta: 12, patienceDelta: 10, pointDelta: 40,
+        nextLocation: null, endingTrigger: 5
+      };
+    }
+    return {
+      dialogue: `"Actually, you know what? Just leave. I'll figure out my NTCET on my own."`,
+      thought: `You reached her gate, but didn't pass the final relationship check.`,
+      sprite: 'sad',
+      timeCost: 60,
+      affinityDelta: -25, trustDelta: -20, patienceDelta: -50, pointDelta: 0,
+      nextLocation: null, endingTrigger: 3
+    };
+  }
+
+  // Free text keyword awareness + standard choices
+  const txt = (action.text || '').toLowerCase();
+  const isPositive = action.kind === 'flirt_errand' || /cute|pretty|help|shake|milkshake|coffee|proud|smart|snap|date|like you|got this/.test(txt);
+  const isStudy = action.kind === 'study_push' || /study|ntcet|focus|test|class|notes|work/.test(txt);
+  const isMean = action.kind === 'tease' || /hate|annoying|fail|slow|boring|dumb|shut up|hurry|late/.test(txt);
+
+  if (isPositive && !isMean) {
+    s.sugarRush += s.location === 'waterfront' || s.location === 'mall' ? 1 : 0;
+    affinityDelta = 12 + Math.floor(Math.random() * 6);
+    trustDelta = 8 + Math.floor(Math.random() * 5);
+    patienceDelta = 6;
+    pointDelta = 14;
+    sprite = Math.random() > 0.5 ? 'happy' : 'shy';
+    const lines = [
+      `"W-well, obviously you have good taste! Don't get used to me saying thanks, okay?"`,
+      `"Okay fine, maybe you're not as useless as I thought..."`,
+      `"You actually remembered what I wanted? Hmph. Weirdo."`
+    ];
+    dialogue = lines[Math.floor(Math.random() * lines.length)];
+    thought = s.sugarRush >= 2 ? `Her sugar rush is real—she definitely didn't come to the mall for shopping.` : `Her mood is climbing fast.`;
+  } else if (isStudy) {
+    affinityDelta = 4;
+    trustDelta = 12 + Math.floor(Math.random() * 5);
+    patienceDelta = -4;
+    pointDelta = 13;
+    sprite = 'think';
+    dialogue = `"Ugh, don't remind me about the NTCET right now... okay fine, quiz me then, smartass."`;
+    thought = `She pretends to hate it, but her trust in you went up.`;
+  } else {
+    affinityDelta = -10;
+    trustDelta = -6;
+    patienceDelta = -22;
+    pointDelta = 4;
+    sprite = Math.random() > 0.5 ? 'angry' : 'pout';
+    dialogue = `"Seriously?! I'm literally stressing out and you're acting like a brat!"`;
+    thought = `Watch her patience meter—if it hits zero before home, she's cutting you off.`;
+  }
+
+  // Dynamic Snapstreak hook when she warms up
+  if (!s.snapOffered && !s.dating && s.affinity + affinityDelta >= 26 && s.location !== 'home') {
+    s.snapOffered = true;
+    dialogue += ` ...By the way, did you wanna start a snapstreak?`;
+    thought = `You know she's basically asking you out.`;
+    sprite = 'nervous';
+  }
+
+  return { dialogue, thought, sprite, timeCost, affinityDelta, trustDelta, patienceDelta, pointDelta, nextLocation, endingTrigger };
+}
+
+async function getGabbyResponse(action) {
+  if (useLLM) {
+    try {
+      const res = await fetch(LLM_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state, action })
+      });
+      if (!res.ok) throw new Error('Proxy unavailable');
+      const data = await res.json();
+      if (data && typeof data.dialogue === 'string') return data;
+    } catch (_) {
+      // Silently fall back to local AI engine
+      document.getElementById('ai-mode-btn').textContent = 'AI: Local (fallback)';
+    }
+  }
+  return localAIEngine(action);
+}
+
+function applyResponse(res) {
+  state.clockSeconds = Math.max(0, state.clockSeconds - (Number(res.timeCost) || 0));
+  state.affinity = clamp(state.affinity + (Number(res.affinityDelta) || 0), -100, 100);
+  state.trust = clamp(state.trust + (Number(res.trustDelta) || 0), 0, 100);
+  state.patience = clamp(state.patience + (Number(res.patienceDelta) || 0), 0, 100);
+  state.stagePoints = Math.max(0, state.stagePoints + (Number(res.pointDelta) || 0));
+
+  if (res.nextLocation && LOCATIONS[res.nextLocation]) {
+    state.location = res.nextLocation;
+    state.stagePoints = 0;
+  }
+
+  state.relationshipLabel = computeLabel(state);
+  setSprite(res.sprite || 'neutral');
+  document.getElementById('dialogue-text').textContent = res.dialogue || '';
+  document.getElementById('thought-text').textContent = res.thought || '';
+  state.history.push({ loc: state.location, line: res.dialogue });
+  renderHUD();
+
+  // Enforce dynamic ending rules
+  if (res.endingTrigger) return showEnding(res.endingTrigger);
+  if (state.clockSeconds <= 0) return showEnding(4);
+  if (state.patience <= 0) return showEnding(state.location === 'home' ? 3 : 2);
+
+  renderChoices();
+}
+
+function renderChoices() {
+  const wrap = document.getElementById('choices');
+  wrap.innerHTML = '';
+  for (const ch of buildDynamicChoices()) {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.textContent = ch.label;
+    btn.onclick = () => handleAction(ch);
+    wrap.appendChild(btn);
+  }
+}
+
+async function handleAction(action) {
+  if (busy || state.ended) return;
+  busy = true;
+  document.querySelectorAll('.choice-btn, #send-btn').forEach(b => b.disabled = true);
+  const res = await getGabbyResponse(action);
+  applyResponse(res);
+  busy = false;
+  document.getElementById('send-btn').disabled = false;
+}
+
+function sendFreeText() {
+  const input = document.getElementById('player-input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  handleAction({ kind: 'free_text', text });
+}
+
+function startGame() {
+  initState();
+  document.getElementById('ending-screen').classList.remove('visible');
+  setSprite('angry');
+  document.getElementById('dialogue-text').textContent =
+    `"Class already ended?! Wait—I'm late again?! Ugh, I'm literally failing my NTCET!"`;
+  document.getElementById('thought-text').textContent =
+    `She just got to the covered walkway at school. You have 45 minutes if you help her out.`;
+  renderHUD();
+  renderChoices();
+}
+
+document.getElementById('send-btn').onclick = sendFreeText;
+document.getElementById('player-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') sendFreeText();
+});
+document.getElementById('restart-btn').onclick = startGame;
+document.getElementById('ai-mode-btn').onclick = () => {
+  useLLM = !useLLM;
+  document.getElementById('ai-mode-btn').textContent = useLLM ? 'AI: Live LLM' : 'AI: Local';
+};
+
+startGame();
+</script>
+</body>
+</html>
